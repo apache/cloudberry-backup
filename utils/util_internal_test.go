@@ -23,11 +23,14 @@ import (
 	"context"
 	"errors"
 	"regexp"
+	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/apache/cloudberry-go-libs/dbconn"
 	"github.com/apache/cloudberry-go-libs/testhelper"
+	"github.com/jmoiron/sqlx"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -92,7 +95,21 @@ var _ = Describe("terminateHangingCopySessionsWithConn", func() {
 var _ = Describe("terminateHangingCopySessionsWithConn with sessions that never end", func() {
 	It("keeps terminating them until the deadline passes", func() {
 		testhelper.SetupTestLogger()
-		conn, mock := testhelper.CreateAndConnectMockDB(1)
+		// Count the termination queries the mock receives.
+		var terminations atomic.Int32
+		matcher := sqlmock.QueryMatcherFunc(func(expectedSQL, actualSQL string) error {
+			err := sqlmock.QueryMatcherRegexp.Match(expectedSQL, actualSQL)
+			if err == nil && strings.Contains(actualSQL, "pg_terminate_backend") {
+				terminations.Add(1)
+			}
+			return err
+		})
+		db, mock, err := sqlmock.New(sqlmock.QueryMatcherOption(matcher))
+		Expect(err).NotTo(HaveOccurred())
+		conn := dbconn.NewDBConnFromEnvironment("testdb")
+		conn.Driver = &testhelper.TestDriver{DB: sqlx.NewDb(db, "sqlmock"), DBName: "testdb", User: "testrole"}
+		testhelper.ExpectVersionQuery(mock, "5.1.0")
+		conn.MustConnect(1)
 		testhelper.SetDBVersion(conn, "1.6.0")
 		conn.Version.Type = dbconn.CBDB
 		mock.MatchExpectationsInOrder(false)
@@ -110,5 +127,6 @@ var _ = Describe("terminateHangingCopySessionsWithConn with sessions that never 
 		Expect(terminateHangingCopySessionsWithConn(ctx, conn, "/tmp/gpbackup_pipe", "gpbackup_20260101010101", 50*time.Millisecond)).NotTo(Succeed())
 		Expect(ctx.Err()).To(MatchError(context.DeadlineExceeded))
 		Expect(time.Since(start)).To(BeNumerically("<", 10*time.Second))
+		Expect(terminations.Load()).To(BeNumerically(">=", 1))
 	})
 })
