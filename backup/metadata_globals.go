@@ -399,8 +399,18 @@ func PrintRoleMembershipStatements(metadataFile *utils.FileWithByteCount, objToc
 	for _, roleMember := range roleMembers {
 		start := metadataFile.ByteCount
 		metadataFile.MustPrintf("\nGRANT %s TO %s", roleMember.Role, roleMember.Member)
+		var options []string
 		if roleMember.IsAdmin {
-			metadataFile.MustPrintf(" WITH ADMIN OPTION")
+			options = append(options, "ADMIN OPTION")
+		}
+		if roleMember.InheritOption != nil {
+			options = append(options, "INHERIT "+strings.ToUpper(strconv.FormatBool(*roleMember.InheritOption)))
+		}
+		if roleMember.SetOption != nil {
+			options = append(options, "SET "+strings.ToUpper(strconv.FormatBool(*roleMember.SetOption)))
+		}
+		if len(options) > 0 {
+			metadataFile.MustPrintf(" WITH %s", strings.Join(options, ", "))
 		}
 		if roleMember.Grantor != "" {
 			metadataFile.MustPrintf(" GRANTED BY %s", roleMember.Grantor)

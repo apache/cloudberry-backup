@@ -394,6 +394,20 @@ ALTER ROLE "testRole2" WITH SUPERUSER INHERIT CREATEROLE CREATEDB LOGIN REPLICAT
 			backup.PrintRoleMembershipStatements(backupfile, tocfile, []backup.RoleMember{roleWithoutGrantor})
 			testutils.AssertBufferContents(tocfile.GlobalEntries, buffer, `GRANT group TO rolewithoutgrantor;`)
 		})
+		It("prints explicit INHERIT and SET options", func() {
+			enabled, disabled := true, false
+			withAdmin, withoutAdmin := roleWith, roleWithout
+			withAdmin.InheritOption, withAdmin.SetOption = &enabled, &disabled
+			withoutAdmin.InheritOption, withoutAdmin.SetOption = &disabled, &enabled
+
+			backup.PrintRoleMembershipStatements(backupfile, tocfile, []backup.RoleMember{withAdmin, withoutAdmin})
+
+			testutils.ExpectEntry(tocfile.GlobalEntries, 0, "", "", "rolewith", toc.OBJ_ROLE_GRANT)
+			testutils.ExpectEntry(tocfile.GlobalEntries, 1, "", "", "rolewithout", toc.OBJ_ROLE_GRANT)
+			testutils.AssertBufferContents(tocfile.GlobalEntries, buffer,
+				`GRANT group TO rolewith WITH ADMIN OPTION, INHERIT TRUE, SET FALSE GRANTED BY grantor;`,
+				`GRANT group TO rolewithout WITH INHERIT FALSE, SET TRUE GRANTED BY grantor;`)
+		})
 	})
 	Describe("PrintRoleGUCStatements", func() {
 		It("Prints guc statements for a role", func() {

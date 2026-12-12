@@ -419,6 +419,10 @@ var _ = Describe("backup integration create statement tests", func() {
 			testutils.GrantAdminToGrantorIfRequired(connectionPool, "usergroup", "testrole")
 			numRoleMembers := len(backup.GetRoleMembers(connectionPool))
 			expectedRoleMember := backup.RoleMember{Role: "usergroup", Member: "testuser", Grantor: "testrole", IsAdmin: false}
+			if testutils.IsCBDB3OrLater(connectionPool) {
+				disabled := false
+				expectedRoleMember.InheritOption, expectedRoleMember.SetOption = &disabled, &disabled
+			}
 			backup.PrintRoleMembershipStatements(backupfile, tocfile, []backup.RoleMember{expectedRoleMember})
 
 			testhelper.AssertQueryRuns(connectionPool, buffer.String())
@@ -437,6 +441,10 @@ var _ = Describe("backup integration create statement tests", func() {
 			testutils.GrantAdminToGrantorIfRequired(connectionPool, "usergroup", "testrole")
 			numRoleMembers := len(backup.GetRoleMembers(connectionPool))
 			expectedRoleMember := backup.RoleMember{Role: "usergroup", Member: "testuser", Grantor: "testrole", IsAdmin: true}
+			if testutils.IsCBDB3OrLater(connectionPool) {
+				enabled, disabled := true, false
+				expectedRoleMember.InheritOption, expectedRoleMember.SetOption = &enabled, &disabled
+			}
 			backup.PrintRoleMembershipStatements(backupfile, tocfile, []backup.RoleMember{expectedRoleMember})
 
 			testhelper.AssertQueryRuns(connectionPool, buffer.String())
